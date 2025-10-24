@@ -1,0 +1,4 @@
+
+.container-narrow { max-width: 720px; }
+.card-shadow { box-shadow: 0 6px 24px rgba(0,0,0,0.08); }
+.strike { text-decoration: line-through; opacity: 0.7; }
