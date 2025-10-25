@@ -1,8 +1,55 @@
+<?php 
+require __DIR__ . '/config.php';
 
-<?php require __DIR__ . '/config.php'; ?>
-<?php if(isset($_SESSION['user_id'])) { header('Location: index.php'); exit; } ?>
-<?php include __DIR__ . '/partials/head.php'; ?>
-<?php include __DIR__ . '/partials/nav.php'; ?>
+// Check if already logged in BEFORE any HTML
+if(isset($_SESSION['user_id'])) { 
+  header('Location: index.php'); 
+  exit; 
+}
+
+// Process form submission BEFORE any HTML output
+$error = '';
+
+// Simple session-based rate limiting
+$_SESSION['login_attempts'] = $_SESSION['login_attempts'] ?? 0;
+$_SESSION['last_login_attempt'] = $_SESSION['last_login_attempt'] ?? 0;
+$now = time();
+
+if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+  if ($_SESSION['login_attempts'] >= 5 && ($now - $_SESSION['last_login_attempt']) < 300) {
+    $error = 'Too many login attempts. Try again later.';
+  } else {
+    $email = filter_var($_POST['email'] ?? '', FILTER_VALIDATE_EMAIL);
+    $password = $_POST['password'] ?? '';
+
+    if (!$email || !$password) { 
+      $error = 'Email and password are required.'; 
+    } else {
+      $stmt = $pdo->prepare('SELECT id, password_hash FROM users WHERE email = ?');
+      $stmt->execute([$email]);
+      $user = $stmt->fetch();
+      if ($user && password_verify($password, $user['password_hash'])) {
+        // Successful login
+        session_regenerate_id(true);
+        $_SESSION['user_id'] = $user['id'];
+        $_SESSION['user_email'] = $email;
+        // reset attempts
+        $_SESSION['login_attempts'] = 0;
+        header('Location: index.php');
+        exit;
+      } else {
+        $error = 'Invalid credentials.';
+        $_SESSION['login_attempts']++;
+        $_SESSION['last_login_attempt'] = $now;
+      }
+    }
+  }
+}
+
+// NOW include HTML
+include __DIR__ . '/partials/head.php';
+include __DIR__ . '/partials/nav.php';
+?>
 
 <div class="container container-narrow my-5">
   <div class="card card-shadow">
@@ -13,40 +60,6 @@
       <?php endif; ?>
 
       <?php
-      // Simple session-based rate limiting
-      $_SESSION['login_attempts'] = $_SESSION['login_attempts'] ?? 0;
-      $_SESSION['last_login_attempt'] = $_SESSION['last_login_attempt'] ?? 0;
-      $now = time();
-      if ($_SESSION['login_attempts'] >= 5 && ($now - $_SESSION['last_login_attempt']) < 300) {
-        die('<div class="container container-narrow my-5"><div class="alert alert-danger">Too many login attempts. Try again later.</div></div>');
-      }
-
-      $error = '';
-      if ($_SERVER['REQUEST_METHOD'] === 'POST') {
-        $email = filter_var($_POST['email'] ?? '', FILTER_VALIDATE_EMAIL);
-        $password = $_POST['password'] ?? '';
-
-        if (!$email || !$password) { $error = 'Email and password are required.'; }
-        else {
-          $stmt = $pdo->prepare('SELECT id, password_hash FROM users WHERE email = ?');
-          $stmt->execute([$email]);
-          $user = $stmt->fetch();
-          if ($user && password_verify($password, $user['password_hash'])) {
-            // Successful login
-            session_regenerate_id(true);
-            $_SESSION['user_id'] = $user['id'];
-            $_SESSION['user_email'] = $email;
-            // reset attempts
-            $_SESSION['login_attempts'] = 0;
-            header('Location: index.php');
-            exit;
-          } else {
-            $error = 'Invalid credentials.';
-            $_SESSION['login_attempts']++;
-            $_SESSION['last_login_attempt'] = $now;
-          }
-        }
-      }
       if ($error): ?>
         <div class="alert alert-danger"><?php echo htmlspecialchars($error); ?></div>
       <?php endif; ?>
